@@ -26,6 +26,22 @@ Steganography::open('original.png')
 echo Steganography::open('encoded.png')->decrypt($key);
 ```
 
+### In-memory PNGs and key serialization
+
+```php
+$hexKey = Crypto::keyToHex($key);
+$restoredKey = Crypto::keyFromHex($hexKey);
+
+$encodedBytes = Steganography::fromString($pngBytes)
+    ->encrypt('Hello, world!', $restoredKey)
+    ->toString();
+
+$carrier = Steganography::fromString($encodedBytes);
+if ($carrier->hasPayload()) {
+    echo $carrier->decrypt($restoredKey);
+}
+```
+
 Keep the 32-byte binary key private and exchange it separately using a secure channel. Do not commit keys to source control.
 
 Use `Steganography::open($path)->capacity()` to obtain the maximum plaintext size in bytes for a suitable carrier.
@@ -34,7 +50,7 @@ Use `Steganography::open($path)->capacity()` to obtain the maximum plaintext siz
 
 ```sh
 composer install
-php tests/smoke.php
+composer test
 ```
 
 ## Security and limitations
@@ -46,6 +62,6 @@ php tests/smoke.php
 - This experimental library has not been independently audited. Do not rely on it for high-risk communications.
 - Use only images and data you are authorized to process.
 
-## Status
+## License
 
-Early development; not yet published to Packagist.
+MIT. See [LICENSE](LICENSE).

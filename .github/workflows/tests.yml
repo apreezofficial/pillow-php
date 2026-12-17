@@ -16,4 +16,4 @@ jobs:
           extensions: gd, sodium
           coverage: none
       - run: composer install --no-interaction --prefer-dist
-      - run: php tests/smoke.php
+      - run: composer test

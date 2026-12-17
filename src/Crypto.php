@@ -35,6 +35,23 @@ final class Crypto
         return $message;
     }
 
+    public static function keyToHex(string $key): string
+    {
+        self::validateKey($key);
+        return sodium_bin2hex($key);
+    }
+
+    public static function keyFromHex(string $hex): string
+    {
+        try {
+            $key = sodium_hex2bin($hex);
+        } catch (\SodiumException $e) {
+            throw new \InvalidArgumentException('Invalid hexadecimal key.', 0, $e);
+        }
+        self::validateKey($key);
+        return $key;
+    }
+
     private static function validateKey(string $key): void
     {
         if (strlen($key) !== SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES) {

@@ -2,14 +2,38 @@
   "name": "apreezofficial/pillow-php",
   "description": "Authenticated encryption and image steganography for PHP",
   "type": "library",
+  "license": "MIT",
+  "keywords": [
+    "steganography",
+    "encryption",
+    "xchacha20",
+    "poly1305",
+    "png",
+    "gd",
+    "sodium"
+  ],
   "require": {
     "php": ">=8.2",
     "ext-gd": "*",
     "ext-sodium": "*"
   },
+  "require-dev": {
+    "phpunit/phpunit": "^10.5 || ^11.5"
+  },
   "autoload": {
     "psr-4": {
       "Pillow\\": "src/"
     }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "Pillow\\Tests\\": "tests/"
+    }
+  },
+  "scripts": {
+    "test": [
+      "php tests/smoke.php",
+      "phpunit"
+    ]
   }
 }
