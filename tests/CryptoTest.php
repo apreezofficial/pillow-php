@@ -93,4 +93,31 @@ final class CryptoTest extends TestCase
         $this->expectExceptionMessage('Expected a 32-byte binary key.');
         Crypto::keyFromHex('deadbeef');
     }
+
+    public function testPasswordRoundTripAndWrongPasswordRejection(): void
+    {
+        $payload = Crypto::encryptWithPassword('secret phrase', 'correct horse battery staple');
+        $this->assertSame('secret phrase', Crypto::decryptWithPassword($payload, 'correct horse battery staple'));
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Authentication failed.');
+        Crypto::decryptWithPassword($payload, 'wrong password');
+    }
+
+    public function testEmptyPasswordIsRejected(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Password cannot be empty.');
+        Crypto::encryptWithPassword('secret', '');
+    }
+
+    public function testDeriveKeyValidatesSaltLength(): void
+    {
+        $salt = random_bytes(SODIUM_CRYPTO_PWHASH_SALTBYTES);
+        $derived = Crypto::deriveKey('my-password', $salt);
+        $this->assertSame(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES, strlen($derived));
+
+        $this->expectException(\InvalidArgumentException::class);
+        Crypto::deriveKey('my-password', 'short-salt');
+    }
 }

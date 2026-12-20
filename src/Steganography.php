@@ -115,7 +115,26 @@ final class Steganography
 
     public function encrypt(string $message, string $key): self
     {
-        $payload = Crypto::encrypt($message, $key);
+        return $this->embedPayload(Crypto::encrypt($message, $key));
+    }
+
+    public function encryptWithPassword(string $message, string $password): self
+    {
+        return $this->embedPayload(Crypto::encryptWithPassword($message, $password));
+    }
+
+    public function decrypt(string $key): string
+    {
+        return Crypto::decrypt($this->extractPayload(), $key);
+    }
+
+    public function decryptWithPassword(string $password): string
+    {
+        return Crypto::decryptWithPassword($this->extractPayload(), $password);
+    }
+
+    private function embedPayload(string $payload): self
+    {
         $frame = self::MAGIC . pack('N', strlen($payload)) . $payload;
         if (strlen($frame) > $this->byteCapacity()) {
             throw new \LengthException('Payload exceeds image capacity.');
@@ -126,13 +145,13 @@ final class Steganography
         return $this;
     }
 
-    public function decrypt(string $key): string
+    private function extractPayload(): string
     {
         [$length, $error] = $this->inspectPayload();
         if ($length === null) {
             throw new \RuntimeException($error ?? 'Invalid payload.');
         }
-        return Crypto::decrypt($this->readBytes(self::HEADER_BYTES, $length), $key);
+        return $this->readBytes(self::HEADER_BYTES, $length);
     }
 
     public function save(string $path): void

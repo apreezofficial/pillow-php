@@ -5,6 +5,8 @@ namespace Pillow;
 
 final class Crypto
 {
+    private const AAD = 'pillow-php:v1';
+
     public static function generateKey(): string
     {
         return sodium_crypto_aead_xchacha20poly1305_ietf_keygen();
@@ -15,7 +17,7 @@ final class Crypto
         self::validateKey($key);
         $nonce = random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
         return $nonce . sodium_crypto_aead_xchacha20poly1305_ietf_encrypt(
-            $message, 'pillow-php:v1', $nonce, $key
+            $message, self::AAD, $nonce, $key
         );
     }
 
@@ -27,12 +29,63 @@ final class Crypto
             throw new \RuntimeException('Invalid encrypted payload.');
         }
         $message = sodium_crypto_aead_xchacha20poly1305_ietf_decrypt(
-            substr($payload, $n), 'pillow-php:v1', substr($payload, 0, $n), $key
+            substr($payload, $n), self::AAD, substr($payload, 0, $n), $key
         );
         if ($message === false) {
             throw new \RuntimeException('Authentication failed.');
         }
         return $message;
+    }
+
+    public static function encryptWithPassword(string $message, string $password): string
+    {
+        if ($password === '') {
+            throw new \InvalidArgumentException('Password cannot be empty.');
+        }
+        $salt = random_bytes(SODIUM_CRYPTO_PWHASH_SALTBYTES);
+        $key = self::deriveKey($password, $salt);
+        try {
+            return $salt . self::encrypt($message, $key);
+        } finally {
+            sodium_memzero($key);
+        }
+    }
+
+    public static function decryptWithPassword(string $payload, string $password): string
+    {
+        if ($password === '') {
+            throw new \InvalidArgumentException('Password cannot be empty.');
+        }
+        $saltBytes = SODIUM_CRYPTO_PWHASH_SALTBYTES;
+        $minBytes = $saltBytes + SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES + SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_ABYTES;
+        if (strlen($payload) < $minBytes) {
+            throw new \RuntimeException('Invalid encrypted payload.');
+        }
+        $salt = substr($payload, 0, $saltBytes);
+        $key = self::deriveKey($password, $salt);
+        try {
+            return self::decrypt(substr($payload, $saltBytes), $key);
+        } finally {
+            sodium_memzero($key);
+        }
+    }
+
+    public static function deriveKey(string $password, string $salt): string
+    {
+        if ($password === '') {
+            throw new \InvalidArgumentException('Password cannot be empty.');
+        }
+        if (strlen($salt) !== SODIUM_CRYPTO_PWHASH_SALTBYTES) {
+            throw new \InvalidArgumentException('Expected a ' . SODIUM_CRYPTO_PWHASH_SALTBYTES . '-byte binary salt.');
+        }
+        return sodium_crypto_pwhash(
+            SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES,
+            $password,
+            $salt,
+            SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE,
+            SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE,
+            SODIUM_CRYPTO_PWHASH_ALG_ARGON2ID13
+        );
     }
 
     public static function keyToHex(string $key): string

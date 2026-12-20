@@ -272,6 +272,16 @@ final class SteganographyTest extends TestCase
         $this->assertSame('exif test', Steganography::fromString($encoded)->decrypt($key));
     }
 
+    public function testPasswordSteganographyRoundTrip(): void
+    {
+        $carrier = Steganography::open($this->createTrueColorPng(64, 64));
+        $encoded = $carrier->encryptWithPassword('hidden by password', 's3cr3t-p@ss')->toString();
+
+        $decoded = Steganography::fromString($encoded);
+        $this->assertTrue($decoded->hasPayload());
+        $this->assertSame('hidden by password', $decoded->decryptWithPassword('s3cr3t-p@ss'));
+    }
+
     public function testSaveToUnwritableDirectoryThrowsRuntimeException(): void
     {
         $carrier = Steganography::open($this->createTrueColorPng(32, 32));
