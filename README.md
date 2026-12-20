@@ -6,9 +6,13 @@ Authenticated encryption and pixel-level PNG steganography for PHP.
 
 PHP 8.2+, GD, Sodium and Composer.
 
-## Development installation
+## Installation
 
-Clone this repository and run `composer install`.
+```sh
+composer require apreezofficial/pillow-php
+```
+
+For local development, clone this repository and run `composer install`.
 
 ## Usage
 
