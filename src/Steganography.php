@@ -14,23 +14,23 @@ final class Steganography
     public static function open(string $path): self
     {
         if (!is_file($path) || !is_readable($path)) {
-            throw new \RuntimeException('Unable to open PNG.');
+            throw new \RuntimeException('Unable to open image.');
         }
-        $image = @imagecreatefrompng($path);
-        if ($image === false) {
-            throw new \RuntimeException('Unable to open PNG.');
+        $data = @file_get_contents($path);
+        if ($data === false || $data === '') {
+            throw new \RuntimeException('Unable to open image.');
         }
-        return self::fromGdImage($image);
+        return self::fromString($data);
     }
 
-    public static function fromString(string $png): self
+    public static function fromString(string $data): self
     {
-        if (!str_starts_with($png, "\x89PNG\r\n\x1a\n")) {
-            throw new \RuntimeException('Unable to open PNG.');
+        if ($data === '') {
+            throw new \RuntimeException('Unable to open image.');
         }
-        $image = @imagecreatefromstring($png);
+        $image = @imagecreatefromstring($data);
         if ($image === false) {
-            throw new \RuntimeException('Unable to open PNG.');
+            throw new \RuntimeException('Unable to open image.');
         }
         return self::fromGdImage($image);
     }
@@ -48,6 +48,63 @@ final class Steganography
     public function capacity(): int
     {
         return max(0, $this->byteCapacity() - self::HEADER_BYTES - self::MIN_PAYLOAD_BYTES);
+    }
+
+    public function resize(int $width, int $height): self
+    {
+        if ($width < 1 || $height < 1) {
+            throw new \InvalidArgumentException('Width and height must be positive.');
+        }
+        $dst = imagecreatetruecolor($width, $height);
+        if ($dst === false) {
+            throw new \RuntimeException('Unable to resize image.');
+        }
+        imagealphablending($dst, false);
+        imagesavealpha($dst, true);
+        $transparent = imagecolorallocatealpha($dst, 0, 0, 0, 127);
+        if ($transparent !== false) {
+            imagefill($dst, 0, 0, $transparent);
+        }
+        imagecopyresampled(
+            $dst,
+            $this->image,
+            0,
+            0,
+            0,
+            0,
+            $width,
+            $height,
+            $this->width(),
+            $this->height()
+        );
+        $this->image = $dst;
+        return $this;
+    }
+
+    public function fitCapacity(int $bytes): self
+    {
+        if ($bytes < 0) {
+            throw new \InvalidArgumentException('Capacity must be non-negative.');
+        }
+        if ($this->capacity() >= $bytes) {
+            return $this;
+        }
+        $requiredPixels = (int) ceil((($bytes + self::HEADER_BYTES + self::MIN_PAYLOAD_BYTES) * 8) / 3);
+        $currentWidth = $this->width();
+        $currentHeight = $this->height();
+        $scale = sqrt($requiredPixels / ($currentWidth * $currentHeight));
+        $newWidth = max(1, (int) ceil($currentWidth * $scale));
+        $newHeight = max(1, (int) ceil($currentHeight * $scale));
+
+        while (intdiv($newWidth * $newHeight * 3, 8) - self::HEADER_BYTES - self::MIN_PAYLOAD_BYTES < $bytes) {
+            if ($newWidth <= $newHeight) {
+                $newWidth++;
+            } else {
+                $newHeight++;
+            }
+        }
+
+        return $this->resize($newWidth, $newHeight);
     }
 
     public function hasPayload(): bool
@@ -102,7 +159,7 @@ final class Steganography
     private static function fromGdImage(\GdImage $image): self
     {
         if (!imageistruecolor($image) && !imagepalettetotruecolor($image)) {
-            throw new \RuntimeException('Unable to convert PNG to true color.');
+            throw new \RuntimeException('Unable to convert image to true color.');
         }
         imagealphablending($image, false);
         imagesavealpha($image, true);

@@ -135,30 +135,110 @@ final class SteganographyTest extends TestCase
     public function testOpeningMissingFileThrowsRuntimeExceptionWithoutWarnings(): void
     {
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Unable to open PNG.');
+        $this->expectExceptionMessage('Unable to open image.');
         Steganography::open($this->tempDir . '/does-not-exist.png');
     }
 
     public function testOpeningCorruptFileThrowsRuntimeExceptionWithoutWarnings(): void
     {
         $corrupt = $this->tempDir . '/corrupt.png';
-        file_put_contents($corrupt, 'not a png file');
+        file_put_contents($corrupt, 'not an image file');
 
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Unable to open PNG.');
+        $this->expectExceptionMessage('Unable to open image.');
         Steganography::open($corrupt);
     }
 
-    public function testFromStringRejectsNonPngImage(): void
+    public function testFromStringRejectsEmptyOrInvalidImage(): void
     {
-        $image = imagecreatetruecolor(16, 16);
-        ob_start();
-        imagejpeg($image);
-        $jpeg = ob_get_clean();
-
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Unable to open PNG.');
-        Steganography::fromString((string) $jpeg);
+        $this->expectExceptionMessage('Unable to open image.');
+        Steganography::fromString('not-an-image');
+    }
+
+    public function testJpegAndGifCarriersOutputLosslessPng(): void
+    {
+        $key = Crypto::generateKey();
+        $jpegPath = $this->tempDir . '/carrier.jpg';
+        $gifPath = $this->tempDir . '/carrier.gif';
+
+        $img = imagecreatetruecolor(64, 64);
+        imagefill($img, 0, 0, imagecolorallocate($img, 180, 90, 45));
+        imagejpeg($img, $jpegPath, 90);
+        imagegif($img, $gifPath);
+
+        foreach ([$jpegPath, $gifPath] as $carrierPath) {
+            $outPng = $carrierPath . '.out.png';
+            Steganography::open($carrierPath)->encrypt('hidden in ' . basename($carrierPath), $key)->save($outPng);
+
+            $this->assertStringStartsWith("\x89PNG\r\n\x1a\n", (string) file_get_contents($outPng));
+            $this->assertSame('hidden in ' . basename($carrierPath), Steganography::open($outPng)->decrypt($key));
+        }
+
+        if (function_exists('imagewebp')) {
+            $webpPath = $this->tempDir . '/carrier.webp';
+            imagewebp($img, $webpPath, 90);
+            $encoded = Steganography::fromString((string) file_get_contents($webpPath))
+                ->encrypt('hidden in webp', $key)
+                ->toString();
+            $this->assertStringStartsWith("\x89PNG\r\n\x1a\n", $encoded);
+            $this->assertSame('hidden in webp', Steganography::fromString($encoded)->decrypt($key));
+        }
+    }
+
+    public function testResizeBeforeEncryptAndAlphaPreservation(): void
+    {
+        $key = Crypto::generateKey();
+        $input = $this->createTrueColorPng(16, 16, 50);
+
+        $carrier = Steganography::open($input)->resize(64, 48);
+        $this->assertSame(64, $carrier->width());
+        $this->assertSame(48, $carrier->height());
+
+        $encoded = $carrier->encrypt('resized carrier payload', $key)->toString();
+        $decoded = Steganography::fromString($encoded);
+        $this->assertSame('resized carrier payload', $decoded->decrypt($key));
+
+        $reopened = imagecreatefromstring($encoded);
+        $this->assertNotFalse($reopened);
+        $this->assertSame(50, (imagecolorat($reopened, 0, 0) >> 24) & 0x7F);
+    }
+
+    public function testResizeRejectsNonPositiveDimensions(): void
+    {
+        $carrier = Steganography::open($this->createTrueColorPng(16, 16));
+
+        $this->expectException(\InvalidArgumentException::class);
+        $carrier->resize(0, 10);
+    }
+
+    public function testFitCapacityUpscalesSmallCarrierAndNoOpsLargeCarrier(): void
+    {
+        $key = Crypto::generateKey();
+        $small = Steganography::open($this->createTrueColorPng(8, 8));
+        $this->assertSame(0, $small->capacity());
+
+        $small->fitCapacity(200);
+        $this->assertGreaterThanOrEqual(200, $small->capacity());
+
+        $payload = str_repeat('p', 200);
+        $encoded = $small->encrypt($payload, $key)->toString();
+        $this->assertSame($payload, Steganography::fromString($encoded)->decrypt($key));
+
+        $large = Steganography::open($this->createTrueColorPng(100, 100));
+        $origW = $large->width();
+        $origH = $large->height();
+        $large->fitCapacity(100);
+        $this->assertSame($origW, $large->width());
+        $this->assertSame($origH, $large->height());
+    }
+
+    public function testFitCapacityRejectsNegativeBytes(): void
+    {
+        $carrier = Steganography::open($this->createTrueColorPng(16, 16));
+
+        $this->expectException(\InvalidArgumentException::class);
+        $carrier->fitCapacity(-1);
     }
 
     public function testSaveToUnwritableDirectoryThrowsRuntimeException(): void

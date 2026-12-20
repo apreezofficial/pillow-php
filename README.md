@@ -19,9 +19,10 @@ use Pillow\Crypto;
 use Pillow\Steganography;
 
 $key = Crypto::generateKey();
-Steganography::open('original.png')
+Steganography::open('photo.jpg') // PNG, JPEG, WebP, or GIF
+    ->fitCapacity(512)          // optional: upscale if needed before embedding
     ->encrypt('Hello, world!', $key)
-    ->save('encoded.png');
+    ->save('encoded.png');      // always saved as lossless PNG
 
 echo Steganography::open('encoded.png')->decrypt($key);
 ```
@@ -57,7 +58,8 @@ composer test
 
 - XChaCha20-Poly1305 provides authenticated encryption with random nonces.
 - Sequential RGB least-significant-bit embedding is detectable; this is not an anonymity or undetectability guarantee.
-- Only lossless PNG carriers are supported. Resizing, recompression or conversion can destroy payloads.
+- Any GD-supported image (PNG, JPEG, WebP, GIF) can be used as an *input* carrier, and `resize($width, $height)` / `fitCapacity($bytes)` can adjust dimensions *before* embedding.
+- Encoded output is always lossless PNG. Resizing, recompression or conversion *after* embedding will destroy payloads.
 - The frame header and payload length are visible to an observer inspecting the pixel data.
 - This experimental library has not been independently audited. Do not rely on it for high-risk communications.
 - Use only images and data you are authorized to process.
