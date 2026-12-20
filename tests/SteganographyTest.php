@@ -241,6 +241,37 @@ final class SteganographyTest extends TestCase
         $carrier->fitCapacity(-1);
     }
 
+    public function testJpegExifOrientationIsNormalized(): void
+    {
+        if (!function_exists('exif_read_data')) {
+            $this->markTestSkipped('ext-exif is not available.');
+        }
+
+        $img = imagecreatetruecolor(40, 20);
+        imagefill($img, 0, 0, imagecolorallocate($img, 10, 20, 30));
+        ob_start();
+        imagejpeg($img, null, 90);
+        $jpeg = (string) ob_get_clean();
+
+        // Build minimal APP1 EXIF segment (little-endian TIFF with Orientation = 6)
+        $tiffHeader = "II*\x00\x08\x00\x00\x00";
+        $ifdCount = pack('v', 1);
+        $orientationTag = pack('vvVV', 0x0112, 3, 1, 6);
+        $nextIfd = pack('V', 0);
+        $exifPayload = "Exif\x00\x00" . $tiffHeader . $ifdCount . $orientationTag . $nextIfd;
+        $app1 = "\xFF\xE1" . pack('n', strlen($exifPayload) + 2) . $exifPayload;
+
+        $jpegWithExif = substr($jpeg, 0, 2) . $app1 . substr($jpeg, 2);
+
+        $key = Crypto::generateKey();
+        $carrier = Steganography::fromString($jpegWithExif);
+        $this->assertSame(20, $carrier->width());
+        $this->assertSame(40, $carrier->height());
+
+        $encoded = $carrier->encrypt('exif test', $key)->toString();
+        $this->assertSame('exif test', Steganography::fromString($encoded)->decrypt($key));
+    }
+
     public function testSaveToUnwritableDirectoryThrowsRuntimeException(): void
     {
         $carrier = Steganography::open($this->createTrueColorPng(32, 32));

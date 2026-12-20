@@ -32,6 +32,7 @@ final class Steganography
         if ($image === false) {
             throw new \RuntimeException('Unable to open image.');
         }
+        $image = self::normalizeOrientation($image, $data);
         return self::fromGdImage($image);
     }
 
@@ -164,6 +165,48 @@ final class Steganography
         imagealphablending($image, false);
         imagesavealpha($image, true);
         return new self($image);
+    }
+
+    private static function normalizeOrientation(\GdImage $image, string $data): \GdImage
+    {
+        if (!function_exists('exif_read_data') || !str_starts_with($data, "\xFF\xD8\xFF")) {
+            return $image;
+        }
+        $stream = fopen('php://memory', 'r+b');
+        if ($stream === false) {
+            return $image;
+        }
+        try {
+            fwrite($stream, $data);
+            rewind($stream);
+            $exif = @exif_read_data($stream);
+        } finally {
+            fclose($stream);
+        }
+        $orientation = is_array($exif) ? (int) ($exif['Orientation'] ?? 1) : 1;
+
+        return match ($orientation) {
+            2 => self::flipImage($image, IMG_FLIP_HORIZONTAL),
+            3 => self::rotateImage($image, 180),
+            4 => self::flipImage($image, IMG_FLIP_VERTICAL),
+            5 => self::rotateImage(self::flipImage($image, IMG_FLIP_HORIZONTAL), 90),
+            6 => self::rotateImage($image, -90),
+            7 => self::rotateImage(self::flipImage($image, IMG_FLIP_HORIZONTAL), -90),
+            8 => self::rotateImage($image, 90),
+            default => $image,
+        };
+    }
+
+    private static function flipImage(\GdImage $image, int $mode): \GdImage
+    {
+        imageflip($image, $mode);
+        return $image;
+    }
+
+    private static function rotateImage(\GdImage $image, int $degrees): \GdImage
+    {
+        $rotated = @imagerotate($image, $degrees, 0);
+        return $rotated instanceof \GdImage ? $rotated : $image;
     }
 
     /** @return array{0: ?int, 1: ?string} */

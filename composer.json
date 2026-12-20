@@ -20,6 +20,9 @@
   "require-dev": {
     "phpunit/phpunit": "^10.5 || ^11.5"
   },
+  "suggest": {
+    "ext-exif": "Automatically normalize JPEG EXIF orientation when loading photos"
+  },
   "autoload": {
     "psr-4": {
       "Pillow\\": "src/"
