@@ -145,7 +145,24 @@ final class Steganography
         if (strlen($frame) > $this->byteCapacity()) {
             throw new \LengthException('Payload exceeds image capacity.');
         }
-        for ($i = 0, $n = strlen($frame) * 8; $i < $n; $i++) {
+        // Eight pixels hold exactly three bytes; the last one or two bytes are written bit by bit.
+        $image = $this->image;
+        $width = $this->width();
+        $length = strlen($frame);
+        $x = $y = 0;
+        for ($i = 0, $full = $length - $length % 3; $i < $full; $i += 3) {
+            $bits = (ord($frame[$i]) << 16) | (ord($frame[$i + 1]) << 8) | ord($frame[$i + 2]);
+            for ($shift = 21; $shift >= 0; $shift -= 3) {
+                $b = $bits >> $shift;
+                $color = (imagecolorat($image, $x, $y) & ~0x010101) | (($b & 4) << 14) | (($b & 2) << 7) | ($b & 1);
+                imagesetpixel($image, $x, $y, $color);
+                if (++$x === $width) {
+                    $x = 0;
+                    $y++;
+                }
+            }
+        }
+        for ($i = $full * 8, $n = $length * 8; $i < $n; $i++) {
             $this->writeBit($i, (ord($frame[intdiv($i, 8)]) >> (7 - $i % 8)) & 1);
         }
         return $this;
@@ -157,7 +174,7 @@ final class Steganography
         if ($length === null) {
             throw new \RuntimeException($error ?? 'Invalid payload.');
         }
-        return $this->readBytes(self::HEADER_BYTES, $length);
+        return substr($this->readBytes(self::HEADER_BYTES + $length), self::HEADER_BYTES);
     }
 
     public function save(string $path): void
@@ -240,7 +257,7 @@ final class Steganography
         if ($this->byteCapacity() < self::HEADER_BYTES + self::MIN_PAYLOAD_BYTES) {
             return [null, 'Image is too small.'];
         }
-        $header = $this->readBytes(0, self::HEADER_BYTES);
+        $header = $this->readBytes(self::HEADER_BYTES);
         if (substr($header, 0, 4) !== self::MAGIC) {
             return [null, 'No supported payload found.'];
         }
@@ -270,14 +287,30 @@ final class Steganography
         imagesetpixel($this->image, $x, $y, ($color & ~(1 << $shift)) | ($bit << $shift));
     }
 
-    private function readBytes(int $offset, int $length): string
+    /** Reads from the first pixel. Eight pixels hold exactly three bytes. */
+    private function readBytes(int $length): string
     {
+        $image = $this->image;
+        $width = $this->width();
+        $x = $y = 0;
         $result = '';
-        for ($i = 0; $i < $length; $i++) {
+        for ($i = 0, $full = $length - $length % 3; $i < $full; $i += 3) {
+            $bits = 0;
+            for ($p = 0; $p < 8; $p++) {
+                $color = imagecolorat($image, $x, $y);
+                $bits = ($bits << 3) | (($color >> 14) & 4) | (($color >> 7) & 2) | ($color & 1);
+                if (++$x === $width) {
+                    $x = 0;
+                    $y++;
+                }
+            }
+            $result .= chr($bits >> 16) . chr(($bits >> 8) & 255) . chr($bits & 255);
+        }
+        for (; $i < $length; $i++) {
             $byte = 0;
             for ($j = 0; $j < 8; $j++) {
-                [$x, $y, $shift] = $this->position(($offset + $i) * 8 + $j);
-                $byte = ($byte << 1) | ((imagecolorat($this->image, $x, $y) >> $shift) & 1);
+                [$px, $py, $shift] = $this->position($i * 8 + $j);
+                $byte = ($byte << 1) | ((imagecolorat($image, $px, $py) >> $shift) & 1);
             }
             $result .= chr($byte);
         }
