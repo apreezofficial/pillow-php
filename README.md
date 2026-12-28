@@ -52,6 +52,8 @@ echo Steganography::open('encoded.png')
     ->decryptWithPassword('correct horse battery staple');
 ```
 
+Password mode stores an extra 16-byte salt, so check its space with `capacity(withPassword: true)` and `fitCapacity($bytes, withPassword: true)`.
+
 ### In-memory images and hex keys
 
 ```php
@@ -80,8 +82,8 @@ Keep keys and passwords private and exchange them separately using a secure chan
   - `deriveKey(string $password, string $salt): string`
 - `Pillow\Steganography`
   - `open(string $path): self` / `fromString(string $data): self`
-  - `width(): int`, `height(): int`, `capacity(): int`, `hasPayload(): bool`
-  - `resize(int $width, int $height): self`, `fitCapacity(int $bytes): self`
+  - `width(): int`, `height(): int`, `capacity(bool $withPassword = false): int`, `hasPayload(): bool`
+  - `resize(int $width, int $height): self`, `fitCapacity(int $bytes, bool $withPassword = false): self`
   - `encrypt(string $message, string $key): self` / `decrypt(string $key): string`
   - `encryptWithPassword(string $message, string $password): self` / `decryptWithPassword(string $password): string`
   - `save(string $path): void`, `toString(): string`

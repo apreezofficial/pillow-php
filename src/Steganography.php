@@ -46,9 +46,15 @@ final class Steganography
         return imagesy($this->image);
     }
 
-    public function capacity(): int
+    /** Largest message in bytes. Password mode also stores a salt, so it holds slightly less. */
+    public function capacity(bool $withPassword = false): int
     {
-        return max(0, $this->byteCapacity() - self::HEADER_BYTES - self::MIN_PAYLOAD_BYTES);
+        return max(0, $this->byteCapacity() - self::overhead($withPassword));
+    }
+
+    private static function overhead(bool $withPassword): int
+    {
+        return self::HEADER_BYTES + self::MIN_PAYLOAD_BYTES + ($withPassword ? SODIUM_CRYPTO_PWHASH_SALTBYTES : 0);
     }
 
     public function resize(int $width, int $height): self
@@ -82,22 +88,22 @@ final class Steganography
         return $this;
     }
 
-    public function fitCapacity(int $bytes): self
+    public function fitCapacity(int $bytes, bool $withPassword = false): self
     {
         if ($bytes < 0) {
             throw new \InvalidArgumentException('Capacity must be non-negative.');
         }
-        if ($this->capacity() >= $bytes) {
+        if ($this->capacity($withPassword) >= $bytes) {
             return $this;
         }
-        $requiredPixels = (int) ceil((($bytes + self::HEADER_BYTES + self::MIN_PAYLOAD_BYTES) * 8) / 3);
+        $requiredPixels = (int) ceil((($bytes + self::overhead($withPassword)) * 8) / 3);
         $currentWidth = $this->width();
         $currentHeight = $this->height();
         $scale = sqrt($requiredPixels / ($currentWidth * $currentHeight));
         $newWidth = max(1, (int) ceil($currentWidth * $scale));
         $newHeight = max(1, (int) ceil($currentHeight * $scale));
 
-        while (intdiv($newWidth * $newHeight * 3, 8) - self::HEADER_BYTES - self::MIN_PAYLOAD_BYTES < $bytes) {
+        while (intdiv($newWidth * $newHeight * 3, 8) - self::overhead($withPassword) < $bytes) {
             if ($newWidth <= $newHeight) {
                 $newWidth++;
             } else {

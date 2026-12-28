@@ -233,6 +233,21 @@ final class SteganographyTest extends TestCase
         $this->assertSame($origH, $large->height());
     }
 
+    public function testPasswordCapacityMatchesWhatFits(): void
+    {
+        $carrier = Steganography::open($this->createTrueColorPng(64, 64));
+        $this->assertSame($carrier->capacity() - 16, $carrier->capacity(withPassword: true));
+
+        $message = str_repeat('a', $carrier->capacity(withPassword: true));
+        $this->assertSame($message, $carrier->encryptWithPassword($message, 'pw')->decryptWithPassword('pw'));
+
+        $small = Steganography::open($this->createTrueColorPng(5, 5))->fitCapacity(500, withPassword: true);
+        $this->assertGreaterThanOrEqual(500, $small->capacity(withPassword: true));
+
+        $this->expectException(\LengthException::class);
+        $carrier->encryptWithPassword($message . 'a', 'pw');
+    }
+
     public function testFitCapacityRejectsNegativeBytes(): void
     {
         $carrier = Steganography::open($this->createTrueColorPng(16, 16));
