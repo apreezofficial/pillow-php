@@ -248,6 +248,28 @@ final class SteganographyTest extends TestCase
         $carrier->encryptWithPassword($message . 'a', 'pw');
     }
 
+    public function testPixelLayoutIsUnchanged(): void
+    {
+        // Reads the frame one bit at a time (MSB first, R then G then B) for every length remainder.
+        foreach ([0, 1, 2, 3] as $extra) {
+            $key = Crypto::generateKey();
+            $png = Steganography::open($this->createTrueColorPng(37, 41, 60))->encrypt(str_repeat('z', $extra), $key)->toString();
+            $image = imagecreatefromstring($png);
+            $frame = '';
+            for ($i = 0; $i < 48 + $extra; $i++) {
+                $byte = 0;
+                for ($j = 0; $j < 8; $j++) {
+                    $pixel = intdiv($i * 8 + $j, 3);
+                    $color = imagecolorat($image, $pixel % 37, intdiv($pixel, 37));
+                    $byte = ($byte << 1) | (($color >> (16 - 8 * (($i * 8 + $j) % 3))) & 1);
+                }
+                $frame .= chr($byte);
+            }
+            $this->assertSame('PLW1' . pack('N', 40 + $extra), substr($frame, 0, 8));
+            $this->assertSame(str_repeat('z', $extra), Crypto::decrypt(substr($frame, 8), $key));
+        }
+    }
+
     public function testFitCapacityRejectsNegativeBytes(): void
     {
         $carrier = Steganography::open($this->createTrueColorPng(16, 16));
